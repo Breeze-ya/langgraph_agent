@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+streamlit.*.log
+.env
+
+# 本地运行数据与用户文件
+data/checkpoints/*
+!data/checkpoints/.gitkeep
+data/metadata/*
+!data/metadata/.gitkeep
+data/papers/*
+!data/papers/.gitkeep
+data/reports/*
+!data/reports/.gitkeep
+data/runtime/
