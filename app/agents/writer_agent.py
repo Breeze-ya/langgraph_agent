@@ -127,6 +127,21 @@ def _paper_id_from_reference(reference: str) -> str:
     return reference.rsplit(":", 1)[-1].rstrip("]").strip()
 
 
+def _archive_critic_result(state: AgentState) -> list[dict]:
+    history = [dict(item) for item in state.get("critic_history", [])]
+    reflection = state.get("reflection_result", {})
+    if not reflection:
+        return history
+    history.append(
+        {
+            "review_round": len(history) + 1,
+            "critic_mode": state.get("critic_mode", ""),
+            "result": dict(reflection),
+        }
+    )
+    return history
+
+
 def writer_agent_node(state: AgentState) -> AgentState:
     literature_matrix = state.get("literature_matrix", [])
     if not literature_matrix:
@@ -160,6 +175,15 @@ def writer_agent_node(state: AgentState) -> AgentState:
         evidence_levels=state.get("evidence_levels", {}),
         writing_context=_build_writing_context(literature_matrix),
         user_requirements=state.get("user_requirements"),
+        evidence_cards=state.get("evidence_cards", []),
+        section_evidence=state.get("section_evidence", []),
+        revision_context={
+            "critic_result": state.get("reflection_result", {}),
+            "revision_suggestions": state.get("revision_suggestions", []),
+            "previous_draft": state.get("draft_report", ""),
+        }
+        if state.get("revision_suggestions")
+        else {},
     )
     try:
         raw_draft = _call_llm_for_draft(prompt)
@@ -188,6 +212,10 @@ def writer_agent_node(state: AgentState) -> AgentState:
         "api_key_status": config_state.get("api_key_status", {}),
         "draft_outline": draft_outline,
         "draft_report": draft_report,
+        "critic_history": _archive_critic_result(state),
+        "reflection_result": {},
+        "revision_suggestions": [],
+        "critic_mode": "",
         "current_step": "writing",
         "active_agent": "writer_agent",
         "next_node": "critic_agent",

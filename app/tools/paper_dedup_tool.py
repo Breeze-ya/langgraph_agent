@@ -68,7 +68,11 @@ def dedup_papers(papers: list[Paper]) -> list[Paper]:
 
         index = min(matched_indexes)
         current = deduped[index]
-        if _field_completeness_score(paper) > _field_completeness_score(current):
+        if paper.local_library and not current.local_library:
+            merged = _merge_papers(paper, current)
+        elif current.local_library and not paper.local_library:
+            merged = _merge_papers(current, paper)
+        elif _field_completeness_score(paper) > _field_completeness_score(current):
             merged = _merge_papers(paper, current)
         else:
             merged = _merge_papers(current, paper)

@@ -1,11 +1,18 @@
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from app.config.env import load_env_file
 from app.tools import arxiv_search_tool
-from app.tools.arxiv_search_tool import search_arxiv
+from app.tools import arxiv_cache
+from app.tools.arxiv_search_tool import search_arxiv, search_arxiv_queries
 from app.tools.citation_format_tool import format_citation
 from app.tools.config_check_tool import check_required_env
-from app.tools.openalex_search_tool import _abstract_from_inverted_index, search_openalex
+from app.tools.oa_pdf_candidates import unpaywall_pdf_candidates
+from app.tools.openalex_search_tool import (
+    _abstract_from_inverted_index,
+    _work_to_paper,
+    search_openalex,
+)
 from app.tools.paper_dedup_tool import dedup_papers
 from app.tools.paper_rank_tool import rank_papers
 from app.tools.report_write_tool import write_markdown_report
@@ -67,6 +74,31 @@ def test_dedup_papers_by_same_arxiv_id():
     result = dedup_papers([first, second])
 
     assert len(result) == 1
+
+
+def test_dedup_prefers_zotero_record_for_local_fulltext_access():
+    arxiv = make_paper(
+        paper_id="arxiv:1234.5678",
+        title="Shared Paper",
+        arxiv_id="1234.5678",
+        source="arxiv",
+        pdf_url="https://arxiv.org/pdf/1234.5678",
+    )
+    zotero = make_paper(
+        paper_id="zotero:ABC12345",
+        title="Shared Paper",
+        arxiv_id="1234.5678",
+        source="zotero",
+        zotero_item_key="ABC12345",
+        local_library=True,
+    )
+
+    result = dedup_papers([arxiv, zotero])
+
+    assert len(result) == 1
+    assert result[0].source == "zotero"
+    assert result[0].zotero_item_key == "ABC12345"
+    assert result[0].pdf_url == "https://arxiv.org/pdf/1234.5678"
 
 
 def test_dedup_papers_by_normalized_title():
@@ -159,6 +191,43 @@ def test_openalex_abstract_inverted_index_is_reconstructed():
     assert abstract == "Retrieval augmented generation"
 
 
+def test_openalex_uses_location_pdf_without_claiming_verified_fulltext():
+    paper = _work_to_paper(
+        {
+            "id": "https://openalex.org/W1",
+            "display_name": "OA Paper",
+            "abstract_inverted_index": {"Open": [0], "access": [1]},
+            "open_access": {"oa_url": "https://publisher.example.org/article"},
+            "best_oa_location": {
+                "pdf_url": "https://repository.example.org/paper.pdf"
+            },
+        }
+    )
+
+    assert paper.pdf_url == "https://repository.example.org/paper.pdf"
+    assert paper.pdf_urls == ["https://repository.example.org/paper.pdf"]
+    assert paper.fulltext_available is False
+    assert paper.evidence_level == "abstract_only"
+
+
+def test_unpaywall_keeps_multiple_direct_pdf_candidates():
+    candidates = unpaywall_pdf_candidates(
+        {
+            "best_oa_location": {"url_for_pdf": "https://publisher.example/a.pdf"},
+            "oa_locations": [
+                {"url_for_pdf": "https://publisher.example/a.pdf"},
+                {"url_for_pdf": "https://repository.example/a.pdf"},
+                {"url_for_pdf": None},
+            ],
+        }
+    )
+
+    assert candidates == [
+        "https://publisher.example/a.pdf",
+        "https://repository.example/a.pdf",
+    ]
+
+
 def test_arxiv_timeout_returns_failed_tool_result(monkeypatch):
     def raise_timeout(*args, **kwargs):
         raise TimeoutError("read operation timed out")
@@ -166,11 +235,61 @@ def test_arxiv_timeout_returns_failed_tool_result(monkeypatch):
     monkeypatch.setattr(arxiv_search_tool, "urlopen", raise_timeout)
     monkeypatch.setattr(arxiv_search_tool, "sleep", lambda seconds: None)
 
-    result = search_arxiv("RAG evaluation", max_results=3, retries=2)
+    result = search_arxiv(
+        "RAG evaluation",
+        max_results=3,
+        retries=2,
+        use_cache=False,
+    )
 
     assert result.status == "failed"
     assert result.metadata["error_type"] == "network_error"
     assert result.metadata["attempts"] == 2
+
+
+def test_arxiv_queries_are_batched_and_cached(tmp_path, monkeypatch):
+    response_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <id>http://arxiv.org/abs/2401.00001v1</id>
+        <title>RAG Evaluation</title>
+        <summary>Evaluation summary.</summary>
+        <published>2024-01-01T00:00:00Z</published>
+        <author><name>Alice</name></author>
+        <link title="pdf" href="https://arxiv.org/pdf/2401.00001v1" />
+      </entry>
+    </feed>"""
+    requested_urls = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return response_xml
+
+    def fake_urlopen(request, timeout):
+        requested_urls.append(request.full_url)
+        return FakeResponse()
+
+    monkeypatch.setattr(arxiv_cache, "ARXIV_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(arxiv_search_tool, "urlopen", fake_urlopen)
+
+    queries = ['"retrieval augmented generation" evaluation', "RAG benchmark"]
+    first = search_arxiv_queries(queries, max_results=20)
+    second = search_arxiv_queries(queries, max_results=20)
+
+    assert first.status == "success"
+    assert first.metadata["batched"] is True
+    assert first.metadata["cache_hit"] is False
+    assert second.metadata["cache_hit"] is True
+    assert len(requested_urls) == 1
+    search_query = parse_qs(urlparse(requested_urls[0]).query)["search_query"][0]
+    assert 'all:"retrieval augmented generation"' in search_query
+    assert " OR " in search_query
 
 
 def test_env_file_loader_sets_missing_environment_variables(tmp_path, monkeypatch):

@@ -24,6 +24,28 @@ def test_sqlite_state_store_saves_and_loads_state(tmp_path: Path):
     assert runs[0]["run_id"] == run_id
 
 
+def test_sqlite_state_store_updates_the_same_run_id(tmp_path: Path):
+    store = SQLiteStateStore(tmp_path / "state.db")
+    first_run_id = store.save_run(
+        {
+            "run_id": "stable-run-id",
+            "research_topic": "RAG evaluation",
+            "current_step": "selected_papers",
+        }
+    )
+    second_run_id = store.save_run(
+        {
+            "run_id": "stable-run-id",
+            "research_topic": "RAG evaluation",
+            "current_step": "literature_matrix",
+        }
+    )
+
+    assert first_run_id == second_run_id == "stable-run-id"
+    assert store.load_run("stable-run-id")["current_step"] == "literature_matrix"
+    assert len(store.list_runs()) == 1
+
+
 def test_pymupdf_parse_pdf_text(tmp_path: Path):
     pdf_path = tmp_path / "sample.pdf"
     document = fitz.open()

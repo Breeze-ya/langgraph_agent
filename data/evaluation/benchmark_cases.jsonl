@@ -1,0 +1,12 @@
+{"case_id":"rag-evaluation","research_topic":"RAG evaluation","expected_keywords":["retrieval","generation","evaluation"],"tags":["rag","evaluation"],"min_selected_papers":3}
+{"case_id":"llm-hallucination","research_topic":"LLM hallucination detection","expected_keywords":["hallucination","detection","language model"],"tags":["llm","safety"],"min_selected_papers":3}
+{"case_id":"agent-memory","research_topic":"long-term memory for LLM agents","expected_keywords":["memory","agent","long-term"],"tags":["agent","memory"],"min_selected_papers":3}
+{"case_id":"langgraph-multi-agent","research_topic":"LangGraph multi-agent systems","expected_keywords":["langgraph","multi-agent","workflow"],"tags":["langgraph","agent"],"min_selected_papers":3}
+{"case_id":"paper-survey-agent","research_topic":"scientific literature survey agents","expected_keywords":["literature","survey","agent"],"tags":["survey","agent"],"min_selected_papers":3}
+{"case_id":"long-context","research_topic":"long-context compression for LLMs","expected_keywords":["long-context","compression","language model"],"tags":["context","compression"],"min_selected_papers":3}
+{"case_id":"knowledge-graph-rag","research_topic":"knowledge graph enhanced RAG","expected_keywords":["knowledge graph","retrieval","generation"],"tags":["rag","knowledge-graph"],"min_selected_papers":3}
+{"case_id":"multimodal-rag","research_topic":"multimodal retrieval augmented generation","expected_keywords":["multimodal","retrieval","generation"],"tags":["rag","multimodal"],"min_selected_papers":3}
+{"case_id":"agent-planning","research_topic":"planning and reflection for autonomous LLM agents","expected_keywords":["planning","reflection","agent"],"tags":["agent","planning"],"min_selected_papers":3}
+{"case_id":"llm-benchmark","research_topic":"LLM evaluation benchmarks","expected_keywords":["evaluation","benchmark","language model"],"tags":["llm","evaluation"],"min_selected_papers":3}
+{"case_id":"retrieval-reranking","research_topic":"neural reranking for information retrieval","expected_keywords":["reranking","retrieval","neural"],"tags":["retrieval","reranking"],"min_selected_papers":3}
+{"case_id":"ai-safety-agent","research_topic":"safety and governance for AI agents","expected_keywords":["safety","governance","agent"],"tags":["agent","safety"],"min_selected_papers":3}

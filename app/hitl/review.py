@@ -1,4 +1,5 @@
 from app.graph.state import AgentState
+from app.memory.long_term import save_memory_candidates
 
 
 DEFAULT_ACTIONS = ["approve", "reject", "edit", "expand_search", "upload_pdf"]
@@ -28,10 +29,15 @@ def apply_human_action(state: AgentState) -> AgentState:
     feedback = state.get("human_feedback", "")
     edited_items = state.get("edited_review_items")
 
+    if review_type == "long_term_memory":
+        return _apply_long_term_memory_action(state, action, edited_items, feedback)
+    if review_type == "memory_reuse":
+        return _apply_memory_reuse_action(state, action, feedback)
+
     if not action:
         return {
-            "current_step": "human_review",
-            "active_agent": "human_review",
+            "current_step": state.get("current_step") or "human_review",
+            "active_agent": state.get("active_agent") or "human_review",
             "requires_user_action": True,
             "next_node": "end",
         }
@@ -39,7 +45,7 @@ def apply_human_action(state: AgentState) -> AgentState:
     if action == "approve":
         next_node = {
             "selected_papers": "reading_agent",
-            "literature_matrix": "writer_agent",
+            "literature_matrix": "evidence_synthesis",
             "draft_outline": "critic_agent",
             "final_report": "final_report",
         }.get(review_type, "reading_agent")
@@ -76,13 +82,17 @@ def apply_human_action(state: AgentState) -> AgentState:
                 "evidence_levels": {},
                 "metadata_only_papers": [],
                 "parsed_papers": {},
+                "parsed_paper_pages": {},
                 "abstract_summaries": {},
                 "paper_notes": {},
                 "reading_notes": [],
                 "literature_matrix": [],
+                "evidence_cards": [],
+                "section_evidence": [],
                 "draft_outline": "",
                 "draft_report": "",
                 "reflection_result": {},
+                "critic_history": [],
                 "final_report": "",
             },
         )
@@ -107,7 +117,7 @@ def apply_human_action(state: AgentState) -> AgentState:
     if action == "edit":
         next_node = {
             "selected_papers": "reading_agent",
-            "literature_matrix": "writer_agent",
+            "literature_matrix": "evidence_synthesis",
             "draft_outline": "critic_agent",
         }.get(review_type, "supervisor_agent")
         return {
@@ -135,8 +145,8 @@ def apply_config_action(state: AgentState) -> AgentState:
             "next_node": state.get("resume_node", "supervisor_agent"),
         }
     return {
-        "current_step": "config_required",
-        "active_agent": "human_config_review",
+        "current_step": state.get("current_step") or "config_required",
+        "active_agent": state.get("active_agent") or "human_config_review",
         "requires_user_action": True,
         "next_node": "end",
     }
@@ -157,6 +167,128 @@ def _action_result(
         "current_step": "human_review",
         "active_agent": "human_review",
         "next_node": next_node,
+    }
+
+
+def _apply_long_term_memory_action(
+    state: AgentState,
+    action: str | None,
+    edited_items: list | None,
+    feedback: str,
+) -> AgentState:
+    if not action:
+        return {
+            "current_step": state.get("current_step") or "memory_write",
+            "active_agent": state.get("active_agent") or "memory_write_node",
+            "requires_user_action": True,
+            "next_node": "end",
+        }
+
+    candidates = edited_items if edited_items is not None else state.get("review_items", [])
+    if action == "approve":
+        try:
+            save_result = save_memory_candidates(candidates)
+        except Exception as exc:
+            return {
+                "memory_candidates": candidates,
+                "memory_saved_count": 0,
+                "memory_warnings": list(state.get("memory_warnings", []))
+                + [f"长期记忆写入失败：{exc}"],
+                "review_status": "memory_save_failed",
+                "human_feedback": feedback,
+                "human_action": "",
+                "current_step": "memory_write_failed",
+                "active_agent": "memory_write_node",
+                "requires_user_action": True,
+                "next_node": "end",
+            }
+        if isinstance(save_result, int):
+            saved_count = save_result
+            indexed_count = 0
+            save_warnings = []
+        else:
+            saved_count = save_result.sqlite_saved_count
+            indexed_count = save_result.chroma_indexed_count
+            save_warnings = save_result.warnings
+        return {
+            **_clear_review_fields(),
+            "memory_candidates": candidates,
+            "memory_saved_count": saved_count,
+            "memory_indexed_count": indexed_count,
+            "memory_warnings": list(state.get("memory_warnings", [])) + save_warnings,
+            "review_status": "memory_saved",
+            "human_feedback": feedback,
+            "human_action": "",
+            "current_step": "memory_saved",
+            "active_agent": "memory_write_node",
+            "next_node": "end",
+        }
+
+    if action == "reject":
+        return {
+            **_clear_review_fields(),
+            "memory_candidates": candidates,
+            "memory_saved_count": 0,
+            "review_status": "memory_rejected",
+            "human_feedback": feedback,
+            "human_action": "",
+            "current_step": "memory_rejected",
+            "active_agent": "memory_write_node",
+            "next_node": "end",
+        }
+
+    return {
+        "requires_user_action": True,
+        "current_step": "memory_write",
+        "active_agent": "memory_write_node",
+        "next_node": "end",
+    }
+
+
+def _apply_memory_reuse_action(
+    state: AgentState,
+    action: str | None,
+    feedback: str,
+) -> AgentState:
+    if not action:
+        return {
+            "current_step": "memory_reuse_review",
+            "active_agent": "memory_read_node",
+            "requires_user_action": True,
+            "next_node": "end",
+        }
+
+    if action == "approve":
+        return {
+            **_clear_review_fields(),
+            "memory_context": state.get("memory_context", ""),
+            "memory_reuse_confirmed": True,
+            "review_status": "memory_reuse_approved",
+            "human_feedback": feedback,
+            "human_action": "",
+            "current_step": "memory_reuse_approved",
+            "active_agent": "memory_read_node",
+            "next_node": "supervisor_agent",
+        }
+
+    if action == "reject":
+        return {
+            **_clear_review_fields(),
+            "memory_context": "",
+            "memory_reuse_confirmed": False,
+            "review_status": "memory_reuse_ignored",
+            "human_feedback": feedback,
+            "human_action": "",
+            "current_step": "memory_reuse_ignored",
+            "active_agent": "memory_read_node",
+            "next_node": "supervisor_agent",
+        }
+
+    return {
+        "current_step": "memory_reuse_review",
+        "active_agent": "memory_read_node",
+        "requires_user_action": True,
+        "next_node": "end",
     }
 
 
@@ -233,7 +365,7 @@ def _reject_literature_matrix(
         return _action_result(
             "rejected",
             feedback,
-            "writer_agent",
+            "evidence_synthesis",
             {
                 "literature_matrix": remaining_matrix,
                 "selected_papers": remaining_papers,
@@ -241,6 +373,13 @@ def _reject_literature_matrix(
                 "paper_notes": remaining_paper_notes,
                 "evidence_levels": remaining_evidence_levels,
                 "parsed_papers": remaining_parsed_papers,
+                "parsed_paper_pages": {
+                    paper_id: pages
+                    for paper_id, pages in state.get("parsed_paper_pages", {}).items()
+                    if paper_id not in rejected_ids
+                },
+                "evidence_cards": [],
+                "section_evidence": [],
                 "rejected_paper_ids": sorted(rejected_ids),
             },
         )

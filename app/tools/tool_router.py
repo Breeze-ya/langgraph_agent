@@ -1,21 +1,13 @@
 from app.graph.state import AgentState
 
 
-DEFAULT_SEARCH_SOURCES = ["arxiv", "openalex"]
-SEARCH_TOOL_MAP = {
-    "arxiv": "arxiv_search_tool",
-    "openalex": "openalex_search_tool",
-}
+DEFAULT_SEARCH_SOURCES = ["arxiv"]
 
 
 def _normalize_sources(search_sources: list[str] | None) -> list[str]:
-    sources = search_sources or DEFAULT_SEARCH_SOURCES
-    normalized: list[str] = []
-    for source in sources:
-        value = str(source).strip().lower()
-        if value and value not in normalized:
-            normalized.append(value)
-    return normalized
+    # 兼容旧 checkpoint 中的 search_sources，但不再允许改变候选论文来源。
+    _ = search_sources
+    return list(DEFAULT_SEARCH_SOURCES)
 
 
 def route_tools(state: AgentState) -> AgentState:
@@ -29,14 +21,14 @@ def route_tools(state: AgentState) -> AgentState:
             "error": "缺少 search_queries，不能进入 Literature Search Tool Node。",
         }
 
-    next_tools: list[str] = []
-    for source in _normalize_sources(state.get("search_sources")):
-        tool_name = SEARCH_TOOL_MAP.get(source)
-        if tool_name and tool_name not in next_tools:
-            next_tools.append(tool_name)
+    _normalize_sources(state.get("search_sources"))
+    next_tools = []
+    if state.get("use_zotero_mcp"):
+        next_tools.append("zotero_mcp_search_tool")
+    next_tools.extend(["arxiv_search_tool", "openalex_metadata_tool"])
 
     if any(paper.get("doi") for paper in state.get("paper_candidates", [])):
-        next_tools.append("unpaywall_tool")
+        next_tools.append("unpaywall_access_tool")
 
     if any(paper.get("pdf_url") for paper in state.get("selected_papers", [])):
         next_tools.append("pdf_parse_tool")

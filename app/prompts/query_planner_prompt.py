@@ -1,5 +1,5 @@
 QUERY_PLANNER_SYSTEM_PROMPT = """你是论文检索规划 Agent。
-你的任务是把用户输入的研究主题转换为适合 arXiv 和 OpenAlex 的英文检索式。
+你的任务是把用户输入的研究主题转换为适合 arXiv 的英文检索式。
 只输出 JSON，不要输出 Markdown 或解释文字。
 JSON 结构必须是：
 {

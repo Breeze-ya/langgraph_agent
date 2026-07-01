@@ -37,21 +37,26 @@ class SQLiteStateStore:
             )
 
     def save_run(self, state: dict) -> str:
-        run_id = str(uuid4())
+        run_id = state.get("run_id") or str(uuid4())
         created_at = datetime.now().isoformat(timespec="seconds")
-        state_json = json.dumps(state, ensure_ascii=False, default=_json_default)
+        stored_state = {**state, "run_id": run_id}
+        state_json = json.dumps(stored_state, ensure_ascii=False, default=_json_default)
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO workflow_runs
                 (run_id, created_at, research_topic, final_step, state_json)
                 VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(run_id) DO UPDATE SET
+                    research_topic = excluded.research_topic,
+                    final_step = excluded.final_step,
+                    state_json = excluded.state_json
                 """,
                 (
                     run_id,
                     created_at,
-                    state.get("research_topic"),
-                    state.get("current_step"),
+                    stored_state.get("research_topic"),
+                    stored_state.get("current_step"),
                     state_json,
                 ),
             )

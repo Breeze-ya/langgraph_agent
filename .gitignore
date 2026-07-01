@@ -3,7 +3,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
-streamlit.*.log
+streamlit*.log
 .env
 
 # 本地运行数据与用户文件
@@ -11,8 +11,17 @@ data/checkpoints/*
 !data/checkpoints/.gitkeep
 data/metadata/*
 !data/metadata/.gitkeep
+data/memory/*
+!data/memory/.gitkeep
 data/papers/*
 !data/papers/.gitkeep
 data/reports/*
 !data/reports/.gitkeep
 data/runtime/
+data/logs/*
+!data/logs/.gitkeep
+data/cache/*
+!data/cache/.gitkeep
+data/evaluation/evaluation.db
+data/evaluation/reports/*
+!data/evaluation/reports/.gitkeep

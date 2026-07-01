@@ -25,6 +25,21 @@ def test_selected_papers_after_evidence_enters_human_review():
     assert state["evidence_levels"]["paper_001"] == "abstract_only"
 
 
+def test_waiting_review_keeps_last_business_agent_and_step():
+    state = human_review_node(
+        {
+            "review_type": "selected_papers",
+            "requires_user_action": True,
+            "current_step": "evidence_grading",
+            "active_agent": "evidence_grading_node",
+        }
+    )
+
+    assert state["current_step"] == "evidence_grading"
+    assert state["active_agent"] == "evidence_grading_node"
+    assert state["next_node"] == "end"
+
+
 def test_deterministic_processing_keeps_ranked_candidates_for_review_picker():
     state = deterministic_processing_node(
         {
@@ -315,7 +330,7 @@ def test_reject_literature_matrix_removes_rejected_paper_and_continues_to_writer
     )
 
     assert state["review_status"] == "rejected"
-    assert state["next_node"] == "writer_agent"
+    assert state["next_node"] == "evidence_synthesis"
     assert [row["paper_id"] for row in state["literature_matrix"]] == ["paper_keep"]
     assert [paper["paper_id"] for paper in state["selected_papers"]] == ["paper_keep"]
     assert state["reading_notes"] == [{"paper_id": "paper_keep"}]
@@ -406,7 +421,7 @@ def test_edit_literature_matrix_updates_matrix_and_continues_to_writer():
     )
 
     assert state["review_status"] == "edited"
-    assert state["next_node"] == "writer_agent"
+    assert state["next_node"] == "evidence_synthesis"
     assert state["literature_matrix"][0]["method"] == "Edited Method"
 
 

@@ -17,6 +17,10 @@ class Paper(BaseModel):
     source: str
     url: Optional[str] = None
     pdf_url: Optional[str] = None
+    pdf_urls: list[str] = Field(default_factory=list)
+    zotero_item_key: Optional[str] = None
+    citation_key: Optional[str] = None
+    local_library: bool = False
     citation_count: int = 0
     relevance_score: float = 0.0
     fulltext_available: bool = False

@@ -1,6 +1,8 @@
 import math
 import re
 
+from app.cache.cache_keys import rerank_cache_key, stable_hash
+from app.cache.sqlite_cache import get_cache, set_cache
 from app.tools.schemas import Paper
 
 
@@ -10,6 +12,7 @@ DEFAULT_WEIGHTS = {
     "recent_year": 1.0,
     "citation": 0.6,
     "fulltext": 1.5,
+    "local_library": 4.0,
 }
 
 
@@ -48,8 +51,14 @@ def _score_paper(
     year_score = _recent_year_score(paper.year, prefer_recent) * weights["recent_year"]
     citation_score = math.log1p(max(paper.citation_count, 0)) * weights["citation"]
     fulltext_score = weights["fulltext"] if paper.fulltext_available or paper.pdf_url else 0
+    local_library_score = weights["local_library"] if paper.local_library else 0
     return round(
-        title_score + abstract_score + year_score + citation_score + fulltext_score,
+        title_score
+        + abstract_score
+        + year_score
+        + citation_score
+        + fulltext_score
+        + local_library_score,
         4,
     )
 
@@ -59,8 +68,19 @@ def rank_papers(
     query: str,
     prefer_recent: bool = True,
     weights: dict[str, float] | None = None,
+    use_cache: bool = True,
 ) -> list[Paper]:
     active_weights = {**DEFAULT_WEIGHTS, **(weights or {})}
+    model_name = f"deterministic-v1:{stable_hash({'prefer_recent': prefer_recent, 'weights': active_weights})[:12]}"
+    cache_key = rerank_cache_key(
+        query,
+        [paper.model_dump() for paper in papers],
+        model_name,
+    )
+    if use_cache:
+        cached = get_cache(cache_key)
+        if isinstance(cached, list):
+            return [Paper.model_validate(item) for item in cached]
     scored_papers: list[Paper] = []
     for paper in papers:
         scored_papers.append(
@@ -76,8 +96,16 @@ def rank_papers(
             )
         )
 
-    return sorted(
+    ranked = sorted(
         scored_papers,
-        key=lambda paper: (paper.relevance_score, paper.year or 0, paper.citation_count),
+        key=lambda paper: (
+            paper.local_library,
+            paper.relevance_score,
+            paper.year or 0,
+            paper.citation_count,
+        ),
         reverse=True,
     )
+    if use_cache:
+        set_cache(cache_key, "rerank", [paper.model_dump() for paper in ranked])
+    return ranked

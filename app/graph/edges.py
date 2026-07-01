@@ -6,7 +6,11 @@ from app.graph.state import AgentState
 def route_after_input(state: AgentState) -> str:
     if state.get("error"):
         return "final_report"
-    return "supervisor_agent"
+    return "memory_read"
+
+
+def route_after_memory_read(state: AgentState) -> str:
+    return state.get("next_node", "supervisor_agent")
 
 
 def route_after_supervisor(state: AgentState) -> str:
@@ -41,6 +45,10 @@ def route_after_literature_matrix(state: AgentState) -> str:
     return state.get("next_node", "human_review")
 
 
+def route_after_evidence_synthesis(state: AgentState) -> str:
+    return state.get("next_node", "writer_agent")
+
+
 def route_after_writer(state: AgentState) -> str:
     return state.get("next_node", "human_review")
 
@@ -61,3 +69,16 @@ def route_after_human_config_review(state: AgentState) -> str:
 
 def route_after_pdf_parse(state: AgentState) -> str:
     return state.get("next_node", "reading_agent")
+
+
+def route_after_final_report(state: AgentState) -> str:
+    return state.get("next_node", "evaluation")
+
+
+def route_after_evaluation(state: AgentState) -> str:
+    return state.get("next_node", "memory_write")
+
+
+def route_after_memory_write(state: AgentState) -> str:
+    next_node = state.get("next_node", "human_review")
+    return END if next_node == "end" else next_node

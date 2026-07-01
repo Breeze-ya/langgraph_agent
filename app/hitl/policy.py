@@ -1,8 +1,8 @@
 def review_required(review_type: str) -> bool:
     return review_type in {
+        "memory_reuse",
         "selected_papers",
-        "literature_matrix",
-        "draft_outline",
-        "final_report",
+        "fulltext_required",
+        "long_term_memory",
         "config_required",
     }

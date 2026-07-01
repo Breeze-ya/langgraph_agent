@@ -3,6 +3,7 @@ from app.agents.writer_agent import (
     _build_writing_context,
     writer_agent_node,
 )
+from app.prompts.writer_prompt import build_writer_prompt
 
 
 def _sample_matrix(level: str = "full_text") -> list[dict]:
@@ -76,6 +77,38 @@ def test_append_reference_list_adds_missing_references():
     assert "[full_text: paper_writer_001]" in updated
 
 
+def test_writer_prompt_contains_original_evidence_packages():
+    prompt = build_writer_prompt(
+        research_topic="RAG evaluation",
+        literature_matrix=_sample_matrix(),
+        evidence_levels={"paper_writer_001": "full_text"},
+        evidence_cards=[
+            {
+                "evidence_id": "ev_001",
+                "paper_id": "paper_writer_001",
+                "page": 6,
+                "snippet": "The experiment uses RAGBench.",
+            }
+        ],
+        section_evidence=[
+            {
+                "section": "方法对比",
+                "paper_ids": ["paper_writer_001"],
+                "evidence_cards": [
+                    {
+                        "paper_id": "paper_writer_001",
+                        "page": 6,
+                        "snippet": "The experiment uses RAGBench.",
+                    }
+                ],
+            }
+        ],
+    )
+
+    assert "The experiment uses RAGBench." in prompt
+    assert '"section": "方法对比"' in prompt
+
+
 def test_writer_agent_generates_outline_and_report_with_real_llm():
     state = writer_agent_node(
         {
@@ -104,3 +137,36 @@ def test_writer_agent_keeps_abstract_only_out_of_deep_experimental_analysis():
     assert state["draft_report"]
     assert "[abstract_only: paper_writer_001]" in state["draft_report"]
     assert "深度实验分析" not in state["draft_report"]
+
+
+def test_writer_archives_previous_critic_result_after_successful_revision(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "app.agents.writer_agent._call_llm_for_draft",
+        lambda prompt: {
+            "draft_outline": "# 修订大纲",
+            "draft_report": "# 修订报告\n## 6. 研究不足\n已修订。\n## 7. 发展趋势\n已修订。\n## 8. 参考文献",
+        },
+    )
+    previous_result = {
+        "pass": False,
+        "error_type": "unsupported_claim",
+        "reason": "旧稿存在无证据结论。",
+        "suggestions": ["删除该结论。"],
+    }
+
+    state = writer_agent_node(
+        {
+            "research_topic": "RAG evaluation",
+            "literature_matrix": _sample_matrix(),
+            "evidence_levels": {"paper_writer_001": "full_text"},
+            "reflection_result": previous_result,
+            "revision_suggestions": ["删除该结论。"],
+            "critic_mode": "llm_evidence_review",
+            "draft_report": "# 旧稿",
+        }
+    )
+
+    assert state["reflection_result"] == {}
+    assert state["revision_suggestions"] == []
+    assert state["critic_history"][0]["result"] == previous_result

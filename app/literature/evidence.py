@@ -2,7 +2,7 @@ from app.graph.state import AgentState
 
 
 def decide_evidence_level(paper: dict) -> str:
-    if paper.get("pdf_url") or paper.get("local_pdf_path") or paper.get("fulltext_available"):
+    if paper.get("local_pdf_path") or paper.get("fulltext_available"):
         return "full_text"
     if paper.get("abstract"):
         return "abstract_only"

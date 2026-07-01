@@ -64,5 +64,5 @@ def build_literature_matrix(state: AgentState) -> AgentState:
         "metadata_only_papers": metadata_only_papers,
         "current_step": "literature_matrix",
         "active_agent": "literature_matrix_node",
-        "next_node": "writer_agent",
+        "next_node": "evidence_synthesis",
     }
